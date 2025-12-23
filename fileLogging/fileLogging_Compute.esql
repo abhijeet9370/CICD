@@ -1,0 +1,77 @@
+
+DECLARE exvar CHARACTER 'C:/FileLogging/Log4jConfigurationFile.xml';
+DECLARE rc BOOLEAN;
+
+CREATE COMPUTE MODULE fileLogging_Compute
+    CREATE FUNCTION Main() RETURNS BOOLEAN
+    BEGIN
+        -- Initialize Log4j (do this once ideally using a flow-level variable)
+        CALL log(exvar) INTO rc;
+
+        IF rc = FALSE THEN
+            THROW USER EXCEPTION VALUES('LOG4J_INIT_FAILED');
+        END IF;
+
+        CALL CopyEntireMessage();
+        RETURN TRUE;
+    END;
+
+    CREATE PROCEDURE CopyEntireMessage()
+    BEGIN
+        DECLARE input_request CHARACTER;
+        DECLARE output_response CHARACTER;
+
+        SET OutputRoot.JSON.Data.Result = InputRoot.XMLNSC.Root;
+
+        SET input_request =
+            CAST(
+                ASBITSTREAM(InputRoot.XMLNSC
+                CCSID InputRoot.Properties.CodedCharSetId)
+            AS CHARACTER
+            CCSID InputRoot.Properties.CodedCharSetId);
+
+        SET output_response =
+            CAST(
+                ASBITSTREAM(OutputRoot.JSON.Data
+                CCSID InputRoot.Properties.CodedCharSetId)
+            AS CHARACTER
+            CCSID InputRoot.Properties.CodedCharSetId);
+
+        CALL writing(
+            MessageFlowLabel,
+            'APLogger',
+            'DEBUG',
+            'Request Payload: ' || input_request
+        ) INTO rc;
+
+        CALL writing(
+            MessageFlowLabel,
+            'APLogger',
+            'DEBUG',
+            'Response Payload: ' || output_response
+        ) INTO rc;
+         CALL writing(
+            MessageFlowLabel,
+            'APLogger',
+            'INFO',
+            'Response Payload: ' || input_request
+        ) INTO rc;
+         CALL writing(
+            MessageFlowLabel,
+            'APLogger',
+            'INFO',
+            'Response Payload: ' || output_response
+        ) INTO rc;
+
+    END;
+END MODULE;
+
+CREATE FUNCTION writing(in inName CHARACTER, in logger_name CHARACTER, in level CHARACTER, in data CHARACTER)
+Returns boolean
+LANGUAGE JAVA
+EXTERNAL NAME "com.ibm.broker.IAM3.Log4jNode.log";
+
+CREATE FUNCTION log(in configure CHARACTER)
+Returns boolean
+LANGUAGE JAVA
+EXTERNAL NAME "com.ibm.broker.IAM3.Log4jNode.initLog4j";
